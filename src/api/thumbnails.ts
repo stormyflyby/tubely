@@ -1,9 +1,9 @@
 import { getBearerToken, validateJWT } from "../auth";
 import { respondWithJSON } from "./json";
-import { getVideo } from "../db/videos";
+import { getVideo, updateVideo } from "../db/videos";
 import type { ApiConfig } from "../config";
 import type { BunRequest } from "bun";
-import { BadRequestError, NotFoundError } from "./errors";
+import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 
 type Thumbnail = {
   data: ArrayBuffer;
@@ -37,6 +37,8 @@ export async function handlerGetThumbnail(cfg: ApiConfig, req: BunRequest) {
 }
 
 export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
+  const MAX_UPLOAD_SIZE = 10 << 20;
+
   const { videoId } = req.params as { videoId?: string };
   if (!videoId) {
     throw new BadRequestError("Invalid video ID");
@@ -47,7 +49,35 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   console.log("uploading thumbnail for video", videoId, "by user", userID);
 
-  // TODO: implement the upload here
+  const formdata = await req.formData();
+  const file = formdata.get("thumbnail");
 
-  return respondWithJSON(200, null);
+  if (!(file instanceof File)) {
+    throw new BadRequestError("invalid request; expected file");
+  }
+
+  const mediaType = file.type;
+  const data = await file.arrayBuffer();
+  const video = getVideo(cfg.db, videoId);
+
+  if (video === undefined) {
+    throw new NotFoundError("video not found");
+  }
+
+  if (video.userID !== userID) {
+    throw new UserForbiddenError("video not owned by user");
+  }
+
+  const thumbnail: Thumbnail = {
+    data,
+    mediaType,
+  };
+
+  videoThumbnails.set(videoId, thumbnail);
+
+  const url = `http://localhost:${cfg.port}/api/thumbnails/${videoId}`;
+  video.thumbnailURL = url;
+  updateVideo(cfg.db, video);
+
+  return respondWithJSON(200, video);
 }
