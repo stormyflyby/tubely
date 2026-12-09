@@ -4,6 +4,7 @@ import { getVideo, updateVideo } from "../db/videos";
 import type { ApiConfig } from "../config";
 import type { BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
+import { join } from "path";
 
 export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
   const MAX_UPLOAD_SIZE = 10 << 20;
@@ -25,9 +26,13 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     throw new BadRequestError("invalid request; expected file");
   }
 
-  const mediaType = file.type;
   const data = await file.arrayBuffer();
   const video = getVideo(cfg.db, videoId);
+  const mediaType = file.type.split("/")[1];
+
+  if (mediaType !== "jpeg" && mediaType !== "png") {
+    throw new BadRequestError(`${mediaType} format not supported`);
+  }
 
   if (video === undefined) {
     throw new NotFoundError("video not found");
@@ -37,10 +42,13 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     throw new UserForbiddenError("video not owned by user");
   }
 
-  const dataString = Buffer.from(data).toString("base64");
+  const dataBuffer = Buffer.from(data);
 
-  const url = `data:${mediaType};base64,${dataString}`;
-  video.thumbnailURL = url;
+  const thumbnailPath = join(cfg.assetsRoot, `${videoId}.${mediaType}`);
+  console.log(thumbnailPath);
+  await Bun.write(thumbnailPath, dataBuffer);
+
+  video.thumbnailURL = "/" + thumbnailPath;
   updateVideo(cfg.db, video);
 
   return respondWithJSON(200, video);
