@@ -47,7 +47,6 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   const thumbnailId = randomBytes(32).toString("base64url");
   const thumbnailPath = join(cfg.assetsRoot, `${thumbnailId}.${mediaType}`);
-  console.log(thumbnailPath);
   await Bun.write(thumbnailPath, dataBuffer);
 
   video.thumbnailURL = `http://localhost:${cfg.port}/` + thumbnailPath;
