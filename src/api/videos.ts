@@ -49,11 +49,13 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const tempFilePath = `./tmp/${file.name}`;
   await Bun.write(tempFilePath, dataBuffer);
 
+  const tempProcessedFilePath = await processVideoForFastStart(tempFilePath);
+
   const aspectRatio = await getVideoAspectRatio(tempFilePath);
 
   const videoFileKey = `${aspectRatio}/${videoId}.mp4`;
   const s3File = cfg.s3Client.file(videoFileKey);
-  await s3File.write(Bun.file(tempFilePath), { type: file.type });
+  await s3File.write(Bun.file(tempProcessedFilePath), { type: file.type });
 
   video.videoURL = `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${videoFileKey}`;
   updateVideo(cfg.db, video);
@@ -102,4 +104,33 @@ export async function getVideoAspectRatio(filePath: string): Promise<string> {
   } else {
     return "other";
   }
+}
+
+async function processVideoForFastStart(
+  inputFilePath: string,
+): Promise<string> {
+  const outputFilePath = inputFilePath + ".processed.mp4";
+
+  const proc = Bun.spawn([
+    "ffmpeg",
+    "-i",
+    inputFilePath,
+    "-movflags",
+    "faststart",
+    "-map_metadata",
+    "0",
+    "-codec",
+    "copy",
+    "-f",
+    "mp4",
+    outputFilePath,
+  ]);
+
+  const status = await proc.exited;
+  if (status !== 0) {
+    const stderrText = await new Response(proc.stderr).text();
+    throw new Error(stderrText);
+  }
+
+  return outputFilePath;
 }
