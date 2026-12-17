@@ -2,7 +2,7 @@ import { type ApiConfig } from "../config";
 import { env, S3Client, type BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 import { getBearerToken, validateJWT } from "../auth";
-import { getVideo, updateVideo } from "../db/videos";
+import { getVideo, updateVideo, type Video } from "../db/videos";
 import { respondWithJSON } from "./json";
 
 export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
@@ -16,7 +16,7 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const token = getBearerToken(req.headers);
   const userID = validateJWT(token, cfg.jwtSecret);
 
-  console.log("uploading thumbnail for video", videoId, "by user", userID);
+  console.log("uploading video", videoId, "by user", userID);
 
   const formdata = await req.formData();
   const file = formdata.get("video");
@@ -57,7 +57,7 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const s3File = cfg.s3Client.file(videoFileKey);
   await s3File.write(Bun.file(tempProcessedFilePath), { type: file.type });
 
-  video.videoURL = `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${videoFileKey}`;
+  video.videoURL = `https://${cfg.s3CfDistribution}/${videoFileKey}`;
   updateVideo(cfg.db, video);
 
   return respondWithJSON(200, video);

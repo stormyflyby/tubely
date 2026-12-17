@@ -40,7 +40,12 @@ export function makeJWT(userID: string, secret: string, expiresIn: number) {
 }
 
 export function validateJWT(tokenString: string, tokenSecret: string) {
-  const decoded = jwt.verify(tokenString, tokenSecret) as jwt.JwtPayload;
+  let decoded;
+  try {
+    decoded = jwt.verify(tokenString, tokenSecret) as jwt.JwtPayload;
+  } catch (err) {
+    throw new UserNotAuthenticatedError(`Failed to validate JWT: ${err}`);
+  }
 
   if (decoded.iss !== ACCESS_TOKEN_ISSUER) {
     throw new UserNotAuthenticatedError("Invalid issuer");
